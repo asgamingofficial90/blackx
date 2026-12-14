@@ -1,4 +1,3 @@
-
 <?php
 // No spaces or HTML before this PHP opening tag.
 header('Content-Type: application/json; charset=utf-8');
