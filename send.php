@@ -1,108 +1,92 @@
 
 <?php
-// IMPORTANT: Save this file as UTF-8 WITHOUT BOM.
-// There must be absolutely nothing before <?php
-
-ini_set('display_errors', '0');
-ini_set('log_errors', '1');
-
+// No spaces or HTML before this PHP opening tag.
 header('Content-Type: application/json; charset=utf-8');
 
 function respond($success, $message, $status = 200) {
     http_response_code($status);
-
     echo json_encode([
         'success' => $success,
-        'error' => $success ? null : $message,
-        'message' => $success ? $message : null
+        'message' => $message
     ]);
-
     exit;
 }
 
-// Server-side credentials
-$BOT_TOKEN = getenv('9019569584:AAFHsmn49qPmvb_lLOExtMCzPZktt8yV52I');
-$CHAT_ID = getenv('6659955467');
-
-if (!$BOT_TOKEN || !$CHAT_ID) {
-    respond(false, 'Telegram credentials missing', 500);
-}
-
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    respond(false, 'POST request required', 405);
+    respond(false, 'Only POST requests are allowed.', 405);
 }
 
+// Read credentials from Render Environment Variables.
+$botToken = getenv('9019569584:AAFHsmn49qPmvb_lLOExtMCzPZktt8yV52I');
+$chatId   = getenv('6659955467');
+
+if (!$botToken || !$chatId) {
+    respond(false, 'Telegram credentials missing. Check Render Environment Variables.', 500);
+}
+
+// Check uploaded photo.
 if (!isset($_FILES['photo'])) {
-    respond(false, 'Photo not received', 400);
+    respond(false, 'Photo file is missing.', 400);
 }
 
 $file = $_FILES['photo'];
 
 if ($file['error'] !== UPLOAD_ERR_OK) {
-    respond(false, 'Upload error: '.$file['error'], 400);
+    respond(false, 'Photo upload failed. Error code: ' . $file['error'], 400);
 }
 
 if ($file['size'] > 5 * 1024 * 1024) {
-    respond(false, 'Maximum photo size is 5MB', 413);
+    respond(false, 'Photo must be smaller than 5 MB.', 413);
 }
 
-if (!function_exists('curl_init') ||
-    !function_exists('finfo_open')) {
-    respond(false, 'PHP cURL or Fileinfo unavailable', 500);
+$mime = mime_content_type($file['tmp_name']);
+
+if ($mime !== 'image/jpeg' && $mime !== 'image/png') {
+    respond(false, 'Only JPG and PNG images are accepted.', 415);
 }
 
-$finfo = finfo_open(FILEINFO_MIME_TYPE);
-$mime = finfo_file($finfo, $file['tmp_name']);
-finfo_close($finfo);
-
-if ($mime !== 'image/jpeg') {
-    respond(false, 'JPEG image required', 400);
+if (!function_exists('curl_init')) {
+    respond(false, 'PHP cURL extension is not enabled.', 500);
 }
 
-$url = "https://api.telegram.org/bot"
-       . $BOT_TOKEN . "/sendPhoto";
+// Send only a photo the user explicitly chose to capture and send.
+$apiUrl = "https://api.telegram.org/bot{$botToken}/sendPhoto";
 
-$post = [
-    'chat_id' => $CHAT_ID,
+$postData = [
+    'chat_id' => $chatId,
     'photo' => new CURLFile(
         $file['tmp_name'],
-        'image/jpeg',
-        'blackx-photo.jpg'
+        $mime,
+        $file['name']
     ),
-    'caption' => 'BLACK X - User-approved photo'
+    'caption' => 'Photo sent with the user’s consent.'
 ];
 
-$ch = curl_init($url);
+$ch = curl_init($apiUrl);
 
 curl_setopt_array($ch, [
     CURLOPT_POST => true,
-    CURLOPT_POSTFIELDS => $post,
+    CURLOPT_POSTFIELDS => $postData,
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_CONNECTTIMEOUT => 15,
-    CURLOPT_TIMEOUT => 45
+    CURLOPT_TIMEOUT => 60
 ]);
 
-$response = curl_exec($ch);
+$result = curl_exec($ch);
 $curlError = curl_error($ch);
 $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
 curl_close($ch);
 
-if ($response === false) {
-    respond(false, 'Telegram connection error: '.$curlError, 502);
+if ($result === false) {
+    respond(false, 'Connection error: ' . $curlError, 502);
 }
 
-$data = json_decode($response, true);
+$telegram = json_decode($result, true);
 
-if ($httpCode !== 200 ||
-    !is_array($data) ||
-    empty($data['ok'])) {
-
-    $message = is_array($data)
-        ? ($data['description'] ?? 'Telegram API error')
-        : 'Invalid Telegram response';
-
-    respond(false, $message, 502);
+if ($httpCode !== 200 || !isset($telegram['ok']) || $telegram['ok'] !== true) {
+    $description = $telegram['description'] ?? 'Telegram API request failed.';
+    respond(false, $description, 502);
 }
 
-respond(true, 'Photo sent successfully!');
+respond(true, 'Photo sent successfully to Telegram.');
