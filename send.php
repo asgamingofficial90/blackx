@@ -1,10 +1,15 @@
 
 <?php
+// IMPORTANT: Save this file as UTF-8 WITHOUT BOM.
+// There must be absolutely nothing before <?php
+
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 
 header('Content-Type: application/json; charset=utf-8');
 
-function respond($success, $message, $code = 200) {
-    http_response_code($code);
+function respond($success, $message, $status = 200) {
+    http_response_code($status);
 
     echo json_encode([
         'success' => $success,
@@ -15,19 +20,16 @@ function respond($success, $message, $code = 200) {
     exit;
 }
 
-// CHANGE THESE TWO VALUES
-$BOT_TOKEN = 'YOUR_NEW_BOT_TOKEN';
-$CHAT_ID = 'YOUR_TELEGRAM_CHAT_ID';
+// Server-side credentials
+$BOT_TOKEN = getenv('9019569584:AAFHsmn49qPmvb_lLOExtMCzPZktt8yV52I');
+$CHAT_ID = getenv('6659955467');
+
+if (!$BOT_TOKEN || !$CHAT_ID) {
+    respond(false, 'Telegram credentials missing', 500);
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respond(false, 'POST request required', 405);
-}
-
-if (
-    $BOT_TOKEN === '9019569584:AAFHsmn49qPmvb_lLOExtMCzPZktt8yV52I' ||
-    $CHAT_ID === '6659955467'
-) {
-    respond(false, 'Telegram credentials not configured', 500);
 }
 
 if (!isset($_FILES['photo'])) {
@@ -41,12 +43,12 @@ if ($file['error'] !== UPLOAD_ERR_OK) {
 }
 
 if ($file['size'] > 5 * 1024 * 1024) {
-    respond(false, 'Photo maximum size is 5MB', 413);
+    respond(false, 'Maximum photo size is 5MB', 413);
 }
 
 if (!function_exists('curl_init') ||
     !function_exists('finfo_open')) {
-    respond(false, 'PHP cURL and Fileinfo required', 500);
+    respond(false, 'PHP cURL or Fileinfo unavailable', 500);
 }
 
 $finfo = finfo_open(FILEINFO_MIME_TYPE);
@@ -57,7 +59,8 @@ if ($mime !== 'image/jpeg') {
     respond(false, 'JPEG image required', 400);
 }
 
-$url = "https://api.telegram.org/bot".$BOT_TOKEN."/sendPhoto";
+$url = "https://api.telegram.org/bot"
+       . $BOT_TOKEN . "/sendPhoto";
 
 $post = [
     'chat_id' => $CHAT_ID,
@@ -80,13 +83,13 @@ curl_setopt_array($ch, [
 ]);
 
 $response = curl_exec($ch);
-$error = curl_error($ch);
+$curlError = curl_error($ch);
 $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
 curl_close($ch);
 
 if ($response === false) {
-    respond(false, 'Telegram connection error: '.$error, 502);
+    respond(false, 'Telegram connection error: '.$curlError, 502);
 }
 
 $data = json_decode($response, true);
