@@ -1,0 +1,342 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BLACK X | CAMERA CONTROL</title>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+ background:#030605;color:#00ff88;
+ font-family:Consolas,monospace;
+}
+header{
+ text-align:center;padding:25px;
+ background:#07110c;
+ border-bottom:1px solid #00ff8855;
+}
+header h1{letter-spacing:5px;text-shadow:0 0 15px #00ff88}
+header p{margin-top:10px;color:#8affb8}
+main{max-width:1000px;margin:auto;padding:20px}
+.panel{
+ background:#09130e;border:1px solid #00ff8855;
+ padding:20px;margin-bottom:20px;
+}
+.grid{
+ display:grid;grid-template-columns:repeat(3,1fr);
+ gap:12px;
+}
+.camera{
+ height:140px;background:#050907;
+ border:1px solid #245b3c;
+ display:grid;place-content:center;text-align:center;
+}
+.error{color:#ff3333;font-size:24px;font-weight:bold}
+button,select{
+ padding:12px 16px;margin:5px;
+ background:#00ff88;color:#001a0b;
+ border:0;font-weight:bold;cursor:pointer;
+}
+button:disabled{opacity:.5;cursor:not-allowed}
+video{
+ display:block;width:100%;max-height:380px;
+ background:#000;border:1px solid #00ff88;
+ margin-top:15px;
+}
+.status{color:#ccc;margin:12px 0;font-size:13px}
+.overlay{
+ position:fixed;inset:0;background:#000e;
+ display:flex;align-items:center;justify-content:center;
+ padding:20px;z-index:10;
+}
+.popup{
+ background:#07110c;border:1px solid #00ff88;
+ padding:28px;max-width:430px;width:100%;
+ text-align:center;box-shadow:0 0 30px #00ff8844;
+}
+.popup h2{margin-bottom:15px}
+.popup p{color:#ccc;line-height:2;margin:10px 0}
+.hidden{display:none!important}
+footer{text-align:center;padding:25px;color:#64816e}
+@media(max-width:600px){
+ .grid{grid-template-columns:repeat(2,1fr)}
+ .camera{height:120px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>BLACK X TEAM</h1>
+<p>CAMERA CONTROL CENTER</p>
+</header>
+
+<main>
+
+<div class="panel">
+<h2>▣ CCTV MONITORING</h2>
+<br>
+<div class="grid">
+<div class="camera">CAMERA 01<br><span class="error">ERROR</span></div>
+<div class="camera">CAMERA 02<br><span class="error">ERROR</span></div>
+<div class="camera">CAMERA 03<br><span class="error">ERROR</span></div>
+<div class="camera">CAMERA 04<br><span class="error">ERROR</span></div>
+<div class="camera">CAMERA 05<br><span class="error">ERROR</span></div>
+<div class="camera">CAMERA 06<br><span class="error">ERROR</span></div>
+</div>
+</div>
+
+<div class="panel" id="cameraPanel">
+
+<h2>DEVICE CAMERA ACCESS</h2>
+
+<p class="status">
+Choose a camera:
+</p>
+
+<select id="facing">
+<option value="user">FRONT CAMERA</option>
+<option value="environment">BACK CAMERA</option>
+</select>
+
+<button id="switchBtn">SWITCH CAMERA</button>
+
+<video id="video" autoplay playsinline muted></video>
+
+<p id="status" class="status">
+Waiting for permission...
+</p>
+
+<p class="status">
+Your photo will only be sent to the BLACK X Telegram bot
+after you press the Capture & Send button.
+</p>
+
+<button id="captureBtn" disabled>
+CAPTURE & SEND TO TELEGRAM
+</button>
+
+<button id="stopBtn">
+STOP CAMERA
+</button>
+
+</div>
+</main>
+
+<footer>
+BLACK X TEAM © 2026 | CAMERA DEMO
+</footer>
+
+<!-- PERMISSION POPUP -->
+<div class="overlay" id="permission">
+<div class="popup">
+<h2>BLACK X TEAM</h2>
+<p>CAMERA ACCESS REQUEST</p>
+<p>
+Allow camera access to preview your device camera.
+Your photo will be sent to the team's Telegram bot
+only after you explicitly press Capture & Send.
+</p>
+<button id="allowBtn">ALLOW CAMERA</button>
+<button id="denyBtn">DENY</button>
+</div>
+</div>
+
+<!-- ALERT POPUP -->
+<div class="overlay hidden" id="alert">
+<div class="popup">
+<h2>BLACK X TEAM</h2>
+<p style="color:#ff4444">⚠ SECURITY SIMULATION ⚠</p>
+<p>OWNER: HACKER AHAD</p>
+<p>CAMERA CONTROL DEMO READY</p>
+<button id="okBtn">OK</button>
+</div>
+</div>
+
+<!-- DISCONNECT POPUP -->
+<div class="overlay hidden" id="disconnect">
+<div class="popup">
+<h2 style="color:red">CONNECTION LOST!</h2>
+<p>Company থেকে সংযোগ বিচ্ছিন্ন করা হয়েছে।</p>
+<p>API ঠিক করুন।</p>
+<p>Admin-এর সঙ্গে যোগাযোগ করুন।</p>
+<button onclick="location.reload()">OK</button>
+</div>
+</div>
+
+<script>
+const video = document.getElementById("video");
+const statusBox = document.getElementById("status");
+const allowBtn = document.getElementById("allowBtn");
+const captureBtn = document.getElementById("captureBtn");
+
+let stream = null;
+let allowed = false;
+let timer = null;
+
+async function startCamera(mode) {
+
+ if (!navigator.mediaDevices?.getUserMedia) {
+  throw new Error("HTTPS or localhost is required.");
+ }
+
+ if (stream) {
+  stream.getTracks().forEach(track => track.stop());
+  stream = null;
+ }
+
+ const newStream = await navigator.mediaDevices.getUserMedia({
+  video: { facingMode: { ideal: mode } },
+  audio: false
+ });
+
+ stream = newStream;
+ video.srcObject = stream;
+
+ await video.play();
+
+ allowed = true;
+ captureBtn.disabled = false;
+ statusBox.textContent = "Camera active. Preview ready.";
+}
+
+allowBtn.addEventListener("click", async () => {
+
+ allowBtn.disabled = true;
+ allowBtn.textContent = "REQUESTING...";
+
+ try {
+  await startCamera("user");
+
+  document.getElementById("permission")
+   .classList.add("hidden");
+
+  document.getElementById("alert")
+   .classList.remove("hidden");
+
+ } catch(error) {
+
+  statusBox.textContent = error.message;
+  alert("Camera Error: " + error.message);
+
+  allowBtn.disabled = false;
+  allowBtn.textContent = "ALLOW CAMERA";
+ }
+});
+
+document.getElementById("denyBtn").onclick = () => {
+ document.getElementById("permission").classList.add("hidden");
+ document.getElementById("alert").classList.remove("hidden");
+ statusBox.textContent = "Camera permission denied.";
+};
+
+document.getElementById("okBtn").onclick = () => {
+
+ document.getElementById("alert").classList.add("hidden");
+
+ timer = setTimeout(() => {
+  stopCamera();
+  document.getElementById("disconnect")
+   .classList.remove("hidden");
+ }, 40000);
+};
+
+document.getElementById("switchBtn").onclick = async () => {
+
+ if (!allowed) {
+  statusBox.textContent = "Camera permission required.";
+  return;
+ }
+
+ try {
+  await startCamera(
+   document.getElementById("facing").value
+  );
+ } catch(error) {
+  statusBox.textContent = "Camera unavailable: " + error.message;
+ }
+};
+
+document.getElementById("stopBtn").onclick = stopCamera;
+
+function stopCamera() {
+
+ if (stream) {
+  stream.getTracks().forEach(track => track.stop());
+  stream = null;
+ }
+
+ video.srcObject = null;
+ allowed = false;
+ captureBtn.disabled = true;
+
+ statusBox.textContent = "Camera stopped.";
+}
+
+captureBtn.onclick = async () => {
+
+ if (!stream || !video.videoWidth) {
+  statusBox.textContent = "Start camera first.";
+  return;
+ }
+
+ captureBtn.disabled = true;
+
+ try {
+
+  const canvas = document.createElement("canvas");
+
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+
+  canvas.getContext("2d").drawImage(video,0,0);
+
+  const blob = await new Promise(resolve => {
+   canvas.toBlob(resolve,"image/jpeg",0.85);
+  });
+
+  if (!blob) throw new Error("Photo creation failed.");
+
+  const form = new FormData();
+  form.append("photo",blob,"blackx-photo.jpg");
+
+  statusBox.textContent = "Sending approved photo...";
+
+  const response = await fetch("./send.php",{
+   method:"POST",
+   body:form
+  });
+
+  const raw = await response.text();
+
+  let result;
+
+  try {
+   result = JSON.parse(raw);
+  } catch {
+   throw new Error("Invalid PHP response: " + raw.slice(0,200));
+  }
+
+  if (!response.ok || !result.success) {
+   throw new Error(result.error || "Telegram delivery failed.");
+  }
+
+  statusBox.textContent = "SUCCESS: Photo sent to Telegram!";
+
+ } catch(error) {
+
+  statusBox.textContent = "ERROR: " + error.message;
+
+ } finally {
+
+  captureBtn.disabled = !allowed;
+
+ }
+};
+</script>
+
+</body>
+</html>
