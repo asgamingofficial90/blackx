@@ -300,19 +300,16 @@ captureBtn.onclick = async () => {
 
   if (!blob) throw new Error("Photo creation failed.");
 
-  const form = new FormData();
-  form.append("photo",blob,"blackx-photo.jpg");
+  const formData = new FormData();
+formData.append("photo", blob, "blackx-photo.jpg");
 
-  statusBox.textContent = "Sending approved photo...";
+const response = await fetch("./send.php", {
+  method: "POST",
+  body: formData
+});
 
-  const response = await fetch("./send.php",{
-   method:"POST",
-   body:form
-  });
-
-  const raw = await response.text();
-
-  let result;
+const result = await response.json();
+alert(result.message);
 
   try {
    result = JSON.parse(raw);
