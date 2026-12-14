@@ -17,8 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 // Read credentials from Render Environment Variables.
-$botToken = getenv("9019569584:AAFHsmn49qPmvb_lLOExtMCzPZktt8yV52I");
-$chatId   = getenv("6659955467");
+$botToken = getenv('BOT_TOKEN');
+$chatId   = getenv('CHAT_ID');
 
 if (!$botToken || !$chatId) {
     respond(false, 'Telegram credentials missing. Check Render Environment Variables.', 500);
